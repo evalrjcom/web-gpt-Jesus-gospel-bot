@@ -24,7 +24,7 @@ const bible = fetch('bible.json').then(response => {
   if (!response.ok) throw Error();
   return response.json();
 }).catch(() => null);
-const clean = str => str.toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const clean = str => str.toLowerCase().replace(/æ/g,'ae').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
 function lookup(books, ref) {
   const m = ref.trim().match(/^(.*?)\s+(\d+):(\d+)(?:[-–](\d+))?$/);
   if (!m) return null;
