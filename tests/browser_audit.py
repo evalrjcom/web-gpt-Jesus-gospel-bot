@@ -23,13 +23,29 @@ with sync_playwright() as p:
  assert page.evaluate("async()=>{const b=await loadBible();return topics.every(([,,...refs])=>refs.every(r=>lookup(b,r)))}")
  for q, expected in [('Psalm 23:1','shepherd'),('Read 1 John 1 : 9','forgive'),('Song of Solomon 2:1','rose'),('John 3:16 – 17','condemn'),('Bartimaeus','Mark 10:46'),('John 3:16—4:2','Enter one'),('John 3:16-','Enter one'),('4 John 1:1','Enter one'),('John 3:999','Enter one'),('John 1:0','Enter one'),('John 3:16 and John 1:1','Enter one')]:
   page.evaluate('q=>ask(q)',q)
-  assert expected in page.locator('article:last-child').inner_text(),q
+  assert expected.lower() in page.locator('article:last-child').inner_text().lower(),q
  page.locator('#mic').click();page.evaluate('window.old=latest');page.locator('#mic').click();page.locator('#mic').click()
  page.evaluate('old.onend();old.onstart();old.onresult({results:[[{transcript:"stale"}]]})')
  assert page.locator('#mic').get_attribute('aria-pressed')=='true'
  page.evaluate('latest.onstart(); latest.onerror({error:"not-allowed"});latest.onend()')
  assert 'denied' in page.locator('#status').inner_text()
  page.evaluate("ask('x'.repeat(500))")
+ assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+ page.locator('#mic').click()
+ page.evaluate('latest.onresult({results:[[{transcript:"First John chapter one verse nine"}]]})')
+ assert page.input_value('#question')=='First John chapter one verse nine'
+ page.fill('#question','First John chapter one verse eight through nine')
+ page.press('#question','Enter')
+ reply=page.locator('article:last-child')
+ reply.locator('summary').click()
+ assert '1 John 1:8-9' in reply.inner_text()
+ reply.locator('.selected').first.wait_for()
+ assert reply.locator('.selected').count()==2
+ for event,count in [('The baptism of Jesus',3),('Feeding the five thousand',4),('The empty tomb',4)]:
+  page.select_option('#event',event)
+  page.locator('#compare').click()
+  page.wait_for_function('(n)=>document.querySelectorAll("#accounts h3").length===n',arg=count)
+  assert all(' — ' not in line and len(line)>40 for line in page.locator('#accounts section > p').all_text_contents())
  assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
  assert not errors,errors
  print('Passed browser checks for download recovery, concurrent turns, every curated citation, 11 passage/search cases, stale microphone events, permission denial, and 320px layout.')

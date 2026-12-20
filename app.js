@@ -25,7 +25,31 @@ let recognition = null;
 let speechId = 0;
 let turn = 0;
 let pendingBible;
-let normalizedVerses;
+let searchWorker;
+let requestId = 0;
+const searches = new Map();
+function searchBible(words) {
+  if (!searchWorker) {
+    searchWorker = new Worker('search-worker.js');
+    searchWorker.onmessage = ({data}) => {
+      const request = searches.get(data.id);
+      if (!request) return;
+      searches.delete(data.id);
+      if (data.error) request.reject(); else request.resolve(data.refs);
+    };
+    searchWorker.onerror = () => {
+      searchWorker.terminate();
+      searchWorker = null;
+      for (const request of searches.values()) request.reject();
+      searches.clear();
+    };
+  }
+  return new Promise((resolve,reject) => {
+    const id = ++requestId;
+    searches.set(id,{resolve,reject});
+    searchWorker.postMessage({id,words});
+  });
+}
 function loadBible() {
   // Share an in-flight request, but allow the next question to retry a failed download.
   pendingBible ??= fetch('bible.json').then(async response => {
@@ -51,7 +75,8 @@ function lookup(books, ref) {
   if (!chapter || first < 1 || last < first || last > chapter.length) return null;
   return ref.trim() + ' — ' + chapter.slice(first-1,last).join(' ').replace(/\{([^{}]*?):[^{}]*?\}/g,'').replace(/\s+/g,' ').trim();
 }
-function answer(q, books) {
+async function answer(q, books) {
+  q = spokenReference(q);
   if (!books) return 'The Bible text could not load. Check your connection and ask again.';
   // Resolve the full book name and range, including numbered books and spaced dashes.
   if (/\d+\s*:/.test(q)) {
@@ -80,20 +105,13 @@ function answer(q, books) {
   }
   const stop = new Set('what when where which about does did has have that this with from tell bible jesus says said say the and how can who why was were for please would could should explain'.split(' '));
   const words = [...new Set(clean(q).split(' ').filter(w => w.length>2 && !stop.has(w)))];
-  const hits = [];
-  if (words.length) {
-    // Normalize the corpus once, on the first free-text search.
-    normalizedVerses ??= books.flatMap(book => book.chapters.flatMap((chapter,c) =>
-      chapter.map((verse,v) => ({text:' '+clean(verse)+' ', ref:book.name+' '+(c+1)+':'+(v+1)}))));
-    for (const verse of normalizedVerses) {
-      if (words.every(word => verse.text.includes(' '+word+' '))) hits.push(verse.ref);
-      if (hits.length === 2) break;
-    }
-  }
+  let hits;
+  try { hits = words.length ? await searchBible(words) : []; }
+  catch { return 'Verse search could not load. Try again or enter a verse reference.'; }
   return hits.length ? 'These passages contain your search terms. Read them in context as you consider your question.\n\n'+hits.map(r => lookup(books,r)).join('\n\n') : 'I couldn’t locate a passage for that wording. Try a name, a phrase from the King James Bible, or a verse reference.';
 }
 function append(name, message) {
-  const article=document.createElement('article'), title=document.createElement('b'), p=document.createElement('p');
+  const article=document.createElement('article'), title=document.createElement('b'), p=document.createElement('div');
   title.textContent=name; p.textContent=message;
   if(name==='You') article.className='you';
   article.append(title,p); $('history').append(article); $('history').scrollTop=$('history').scrollHeight; return p;
@@ -108,7 +126,7 @@ function speak(message) {
   if(!voiceOn || !synth) return;
   const id=speechId;
   // Keep punctuation and bound each utterance for engines with length limits.
-  const parts=message.match(/.{1,180}(?:\s+|$)|.{1,180}/g)||[message];
+  const parts=message.replaceAll('[JESUS]','').match(/.{1,180}(?:\s+|$)|.{1,180}/g)||[message];
   function next() {
     if(id!==speechId) return;
     if(!parts.length) {state('Ready to listen');return;}
@@ -139,8 +157,9 @@ async function ask(input) {
   append('You',q);
   // Reserve the reply in transcript order while the Bible is loading.
   const reply = append('Elias','Looking up Scripture…');
-  const message = answer(q,await loadBible());
-  reply.textContent = message;
+  const books = await loadBible();
+  const message = await answer(q,books);
+  renderAnswer(reply,message,books);
   if (current === turn) {
     $('history').scrollTop = $('history').scrollHeight;
     speak(message);
@@ -195,7 +214,13 @@ $('mic').onclick = () => {
     session.onresult = event => {
       if (recognition !== session) return;
       const q = event.results?.[event.resultIndex ?? 0]?.[0]?.transcript?.trim();
-      if (q) ask(q);
+      if (q) {
+        closeMic();
+        state('Ready to listen');
+        $('question').value=q.slice(0,500);
+        $('question').focus();
+        $('status').textContent='Review your transcript, then send your question.';
+      }
       else $('status').textContent='No words received. Try again or type your question.';
     };
     session.onerror = event => {

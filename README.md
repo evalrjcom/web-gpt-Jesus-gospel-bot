@@ -1,14 +1,14 @@
 # Emmaus Scripture Companion
 
-Emmaus is a voice-enabled Bible study app for exploring who Jesus is, what he did, and what Scripture says about knowing, loving, and following him. Elias, an animated study guide, reads replies aloud while the conversation displays the cited passages from the King James Version (KJV).
+Emmaus is a voice-enabled Bible study app for exploring who Jesus is, what he did, and what Scripture says about knowing, loving, and following him. Elias, an animated study guide, reads replies aloud while the conversation displays the cited passages from the Jesus-Centric KJV.
 
 [Open Emmaus on GitHub Pages](https://evalrjcom.github.io/web-gpt-Jesus-gospel-bot/)
 
 ## Ask your first question
 
-1. Select **Use microphone**, allow microphone access, and ask “How do I follow Jesus?” You can also type your question and press **Enter**.
+1. Select **Use microphone**, allow microphone access, and ask “How do I follow Jesus?” Review the transcription, make any corrections, and press **Enter**. You can also type your question and press **Enter**.
 2. Read the reply alongside its Bible references. For this question, Elias points to Jesus’ call to discipleship in Luke 9:23 and his teaching about love in John 13:35.
-3. Enter a reference such as `John 13:34-35` to read both verses together. Select **Voice on** to mute spoken replies.
+3. Enter a reference such as `John 13:34-35` to read both verses together. You can also say “First John chapter one verse nine.” Open **Read in context** beneath a citation to see up to two verses on either side. Select **Voice on** to mute spoken replies.
 
 Microphone recognition and the available speaking voices depend on your browser and device. If microphone access is unavailable, the text field and starter questions still work.
 
@@ -18,7 +18,9 @@ Microphone recognition and the available speaking voices depend on your browser 
 - **Verse references** retrieve the requested verse or range from the bundled Bible text.
 - **Other questions** search all 66 books for verses containing the search terms and return up to two matches. A name or distinctive KJV phrase works well.
 
-The app handles Bible lookup and answer selection in the browser. The bundled text in `bible.json` comes from the [thiagobodruk/bible KJV dataset](https://github.com/thiagobodruk/bible/blob/master/json/en_kjv.json).
+Free-text searches run in a Web Worker and reuse its index. **Compare Gospel accounts** lets you read parallel passages about Jesus’ baptism, the feeding of the five thousand, and the empty tomb.
+
+All 31,102 verses come from the Jesus-Centric KJV v2.10.0, an independent modernization of the KJV. The app preserves the edition’s capitalization and visible `[JESUS]` annotations. Search and speech skip those annotation markers. [Pinned source text](https://github.com/evalrjcom/jesus-centric-kjv/blob/db4973a158299b71d3c6aadc1c40e947400e57fa/docs/jesus_centric_kjv_all66.txt)
 
 ## Run locally
 
