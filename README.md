@@ -1,1 +1,39 @@
-# web-gpt-Jesus-gospel-bot
+# Emmaus Scripture Companion
+
+Emmaus is a voice-enabled Bible study app for exploring who Jesus is, what he did, and what Scripture says about knowing, loving, and following him. Elias, an animated study guide, reads replies aloud while the conversation displays the cited passages from the King James Version (KJV).
+
+[Open Emmaus on GitHub Pages](https://evalrjcom.github.io/web-gpt-Jesus-gospel-bot/)
+
+## Ask your first question
+
+1. Select **Use microphone**, allow microphone access, and ask “How do I follow Jesus?” You can also type your question and press **Enter**.
+2. Read the reply alongside its Bible references. For this question, Elias points to Jesus’ call to discipleship in Luke 9:23 and his teaching about love in John 13:35.
+3. Enter a reference such as `John 13:34-35` to read both verses together. Select **Voice on** to mute spoken replies.
+
+Microphone recognition and the available speaking voices depend on your browser and device. If microphone access is unavailable, the text field and starter questions still work.
+
+## How Elias finds an answer
+
+- **Topic questions** match phrases to short, curated explanations and their supporting passages. Try “Who is Jesus?” or “What does Jesus do today?”
+- **Verse references** retrieve the requested verse or range from the bundled Bible text.
+- **Other questions** search all 66 books for verses containing the search terms and return up to two matches. A name or distinctive KJV phrase works well.
+
+The app handles Bible lookup and answer selection in the browser. The bundled text in `bible.json` comes from the [thiagobodruk/bible KJV dataset](https://github.com/thiagobodruk/bible/blob/master/json/en_kjv.json).
+
+## Run locally
+
+With Git and Python 3 installed, run:
+
+```sh
+git clone https://github.com/evalrjcom/web-gpt-Jesus-gospel-bot.git
+cd web-gpt-Jesus-gospel-bot
+python3 -m http.server 8000
+```
+
+Visit [localhost:8000](http://localhost:8000). Serving the folder over HTTP lets the browser load the Bible text. The app uses plain HTML, CSS, and JavaScript and requires no build step or API key.
+
+## Update the app
+
+Edit the `topics` array in `app.js` to add a guided answer. Each entry contains matching phrases separated by `|`, an explanation, and one or more Bible references. Use the local app to ask the new question and check that each reference displays the intended passage.
+
+GitHub Pages publishes the repository root from `main`.
