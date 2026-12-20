@@ -19,11 +19,28 @@ const topics = [
 ];
 const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;
-let voiceOn = Boolean(synth), recognition, listening = false, speechId = 0;
-const bible = fetch('bible.json').then(response => {
-  if (!response.ok) throw Error();
-  return response.json();
-}).catch(() => null);
+const canSpeak = Boolean(synth && window.SpeechSynthesisUtterance);
+let voiceOn = canSpeak;
+let recognition = null;
+let speechId = 0;
+let turn = 0;
+let pendingBible;
+let normalizedVerses;
+function loadBible() {
+  // Share an in-flight request, but allow the next question to retry a failed download.
+  pendingBible ??= fetch('bible.json').then(async response => {
+    if (!response.ok) throw Error('Bible download failed');
+    const books = await response.json();
+    if (!Array.isArray(books) || books.length !== 66 ||
+        !books.every(book => typeof book?.name === 'string' && Array.isArray(book.chapters) &&
+          book.chapters.length && book.chapters.every(chapter => Array.isArray(chapter) &&
+            chapter.length && chapter.every(verse => typeof verse === 'string' && verse.trim())))) {
+      throw Error('Incomplete Bible data');
+    }
+    return books;
+  }).catch(() => { pendingBible = undefined; return null; });
+  return pendingBible;
+}
 const clean = str => str.toLowerCase().replace(/æ/g,'ae').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
 function lookup(books, ref) {
   const m = ref.trim().match(/^(.*?)\s+(\d+):(\d+)(?:[-–](\d+))?$/);
@@ -35,10 +52,23 @@ function lookup(books, ref) {
   return ref.trim() + ' — ' + chapter.slice(first-1,last).join(' ').replace(/\{([^{}]*?):[^{}]*?\}/g,'').replace(/\s+/g,' ').trim();
 }
 function answer(q, books) {
-  if (!books) return 'The Bible text could not load. Reload the page to try again.';
-  if (/\d+:\d+/.test(q)) {
-    const match = q.match(/((?:[123] )?[A-Za-z]+(?: of [A-Za-z]+)? \d+:\d+(?:[-–]\d+)?)/i);
-    return (match && lookup(books,match[1])) || 'I couldn’t find that passage. Try a reference such as John 15:12.';
+  if (!books) return 'The Bible text could not load. Check your connection and ask again.';
+  // Resolve the full book name and range, including numbered books and spaced dashes.
+  if (/\d+\s*:/.test(q)) {
+    const names = books.map(book => book.name).concat('Psalm').sort((a,b) => b.length-a.length);
+    const pattern = new RegExp('\\b(' + names.join('|') + ')\\s+(\\d+)\\s*:\\s*(\\d+)(?:\\s*[-–—]\\s*(\\d+))?', 'ig');
+    const matches = [...q.matchAll(pattern)];
+    if (matches.length === 1) {
+      const [whole, book, chapter, first, last] = matches[0];
+      const prefix = q.slice(0, matches[0].index);
+      const rest = q.slice(matches[0].index + whole.length);
+      if (!/\b\d+\s*$/.test(prefix) &&
+          !/^(?:[a-z0-9]|\s*[-–—:]|\s*[,;]\s*\d|\s+(?:and|to|through)\s+\d)/i.test(rest)) {
+        const passage = lookup(books, book+' '+chapter+':'+first+(last ? '-'+last : ''));
+        if (passage) return passage;
+      }
+    }
+    return 'Enter one verse or a range within one chapter, such as John 15:12-13.';
   }
   const query = ' '+clean(q)+' ';
   const candidates = topics.map(([keys,...data]) => ({
@@ -51,16 +81,14 @@ function answer(q, books) {
   const stop = new Set('what when where which about does did has have that this with from tell bible jesus says said say the and how can who why was were for please would could should explain'.split(' '));
   const words = [...new Set(clean(q).split(' ').filter(w => w.length>2 && !stop.has(w)))];
   const hits = [];
-  if (words.length) for (const book of books) {
-    for (const [c,chapter] of book.chapters.entries()) {
-      for (const [v,verse] of chapter.entries()) {
-        const line = ' '+clean(verse)+' ';
-        if (words.every(w => line.includes(' '+w+' '))) hits.push(book.name+' '+(c+1)+':'+(v+1));
-        if (hits.length === 2) break;
-      }
+  if (words.length) {
+    // Normalize the corpus once, on the first free-text search.
+    normalizedVerses ??= books.flatMap(book => book.chapters.flatMap((chapter,c) =>
+      chapter.map((verse,v) => ({text:' '+clean(verse)+' ', ref:book.name+' '+(c+1)+':'+(v+1)}))));
+    for (const verse of normalizedVerses) {
+      if (words.every(word => verse.text.includes(' '+word+' '))) hits.push(verse.ref);
       if (hits.length === 2) break;
     }
-    if (hits.length === 2) break;
   }
   return hits.length ? 'These passages contain your search terms. Read them in context as you consider your question.\n\n'+hits.map(r => lookup(books,r)).join('\n\n') : 'I couldn’t locate a passage for that wording. Try a name, a phrase from the King James Bible, or a verse reference.';
 }
@@ -68,7 +96,7 @@ function append(name, message) {
   const article=document.createElement('article'), title=document.createElement('b'), p=document.createElement('p');
   title.textContent=name; p.textContent=message;
   if(name==='You') article.className='you';
-  article.append(title,p); $('history').append(article); article.scrollIntoView({block:'nearest'});
+  article.append(title,p); $('history').append(article); $('history').scrollTop=$('history').scrollHeight; return p;
 }
 function state(label, talking=false) {
   $('guideState').textContent='●  '+label;
@@ -79,7 +107,8 @@ function speak(message) {
   stopSpeech();
   if(!voiceOn || !synth) return;
   const id=speechId;
-  const parts=message.match(/[^.!?\n]+[.!?]?/g)||[message];
+  // Keep punctuation and bound each utterance for engines with length limits.
+  const parts=message.match(/.{1,180}(?:\s+|$)|.{1,180}/g)||[message];
   function next() {
     if(id!==speechId) return;
     if(!parts.length) {state('Ready to listen');return;}
@@ -89,28 +118,105 @@ function speak(message) {
     u.lang='en-US';u.rate=.95;
     u.onstart=()=>{if(id===speechId)state('Speaking',true);};
     u.onend=next; u.onerror=()=>{if(id===speechId){state('Ready to listen');$('status').textContent='Audio unavailable. Read the reply above.';}};
-    synth.speak(u);
+    try { synth.speak(u); } catch { u.onerror(); }
   } next();
 }
-async function ask(q) {
-  q=q.trim(); if(!q)return;
-  if(listening) recognition.abort();
-  stopSpeech(); $('question').value=''; append('You',q);
-  const msg=answer(q,await bible); append('Elias',msg); speak(msg);
+function closeMic() {
+  const session = recognition;
+  recognition = null; // Invalidate callbacks before abort can emit end or error.
+  if (session) session.abort();
+  $('mic').lastChild.textContent = ' Use microphone';
+  $('mic').setAttribute('aria-pressed','false');
 }
-document.querySelector('form').onsubmit=e=>{e.preventDefault();ask($('question').value);};
-$('choices').onclick=e=>{if(e.target.tagName==='BUTTON')ask(e.target.textContent);};
-function soundLabel(){ $('sound').textContent=voiceOn?'◖))  Voice on':'◖  Voice off';$('sound').setAttribute('aria-pressed',String(voiceOn));}
+async function ask(input) {
+  const q = input.trim().slice(0,500);
+  if (!q) { $('question').focus(); return; }
+  const current = ++turn;
+  closeMic();
+  stopSpeech();
+  $('status').textContent = '';
+  $('question').value = '';
+  append('You',q);
+  // Reserve the reply in transcript order while the Bible is loading.
+  const reply = append('Elias','Looking up Scripture…');
+  const message = answer(q,await loadBible());
+  reply.textContent = message;
+  if (current === turn) {
+    $('history').scrollTop = $('history').scrollHeight;
+    speak(message);
+  }
+}
+document.querySelector('form').onsubmit = event => {
+  event.preventDefault();
+  ask($('question').value);
+};
+$('choices').onclick = event => {
+  if (event.target.tagName === 'BUTTON') ask(event.target.textContent);
+};
+function soundLabel() {
+  $('sound').textContent = voiceOn ? '◖))  Voice on' : '◖  Voice off';
+  $('sound').setAttribute('aria-pressed',String(voiceOn));
+}
 soundLabel();
-$('sound').onclick=()=>{if(!synth){$('status').textContent='Spoken replies are unavailable in this browser.';return;}voiceOn=!voiceOn;stopSpeech();soundLabel();};
-const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-$('mic').onclick=()=>{
-  if(!Recognition){$('status').textContent='Microphone input is unavailable here. Type your question above.';$('question').focus();return;}
-  if(listening){recognition.stop();return;}
-  stopSpeech();recognition=new Recognition();recognition.lang='en-US';
-  recognition.onstart=()=>{listening=true;$('mic').textContent='Stop listening';$('status').textContent='Listening…';state('Listening');};
-  recognition.onresult=e=>{const q=e.results[0][0].transcript;listening=false;ask(q);};
-  recognition.onerror=e=>{$('status').textContent=e.error==='not-allowed'?'Microphone access was denied. Type your question or allow access.':'No question received. Try again or type below.';};
-  recognition.onend=()=>{listening=false;$('mic').textContent='Use microphone';if($('status').textContent==='Listening…')$('status').textContent='';if($('guideState').textContent.includes('Listening'))state('Ready to listen');};
-  try {recognition.start();} catch {$('status').textContent='Microphone unavailable. Type your question above.';}
+$('sound').onclick = () => {
+  if (!canSpeak) { $('status').textContent='Audio is unavailable in this browser.'; return; }
+  voiceOn = !voiceOn;
+  if (!recognition) stopSpeech();
+  soundLabel();
+};
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+$('mic').onclick = () => {
+  if (!Recognition) {
+    $('status').textContent='Microphone input is unavailable here. Type your question above.';
+    $('question').focus();
+    return;
+  }
+  if (recognition) {
+    closeMic();
+    state('Ready to listen');
+    $('status').textContent='';
+    return;
+  }
+  ++turn;
+  stopSpeech();
+  try {
+    // Claim the session during startup so rapid taps cannot create overlapping listeners.
+    const session = new Recognition();
+    recognition = session;
+    session.lang='en-US';
+    $('mic').lastChild.textContent=' Cancel microphone';
+    $('mic').setAttribute('aria-pressed','true');
+    $('status').textContent='Starting microphone…';
+    session.onstart = () => {
+      if (recognition !== session) return;
+      $('status').textContent='Listening…';
+      state('Listening');
+    };
+    session.onresult = event => {
+      if (recognition !== session) return;
+      const q = event.results?.[event.resultIndex ?? 0]?.[0]?.transcript?.trim();
+      if (q) ask(q);
+      else $('status').textContent='No words received. Try again or type your question.';
+    };
+    session.onerror = event => {
+      if (recognition !== session) return;
+      $('status').textContent=['not-allowed','service-not-allowed'].includes(event.error)
+        ? 'Microphone access was denied. Allow access or type your question.'
+        : 'Microphone unavailable. Try again or type your question.';
+    };
+    session.onend = () => {
+      if (recognition !== session) return;
+      recognition=null;
+      closeMic();
+      state('Ready to listen');
+      if (['Listening…','Starting microphone…'].includes($('status').textContent))
+        $('status').textContent='No question received. Try again or type your question.';
+    };
+    session.start();
+  } catch {
+    recognition=null;
+    closeMic();
+    state('Ready to listen');
+    $('status').textContent='Microphone unavailable. Type your question above.';
+  }
 };
