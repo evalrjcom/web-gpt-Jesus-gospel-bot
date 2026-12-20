@@ -13,6 +13,9 @@ with sync_playwright() as p:
  errors=[]
  page.on('pageerror',lambda e:errors.append(str(e)))
  page.add_init_script("""window.SpeechRecognition=class{constructor(){window.latest=this} start(){} abort(){this.onend?.()}};""")
+ page.add_init_script("""window.webkitSpeechRecognition=window.SpeechRecognition; delete window.SpeechRecognition;
+ window.spoken=[];window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
+ Object.defineProperty(window,'speechSynthesis',{value:{getVoices:()=>[],cancel(){},speak(u){if(navigator.userActivation.isActive)spoken.push(u.text)}}});""")
  page.goto('http://127.0.0.1:'+str(s.server_port))
  page.route('**/bible.json',lambda r:r.fulfill(json={'invalid':True}),times=1)
  page.evaluate("ask('Who is Jesus?')")
@@ -28,7 +31,7 @@ with sync_playwright() as p:
  page.evaluate('old.onend();old.onstart();old.onresult({results:[[{transcript:"stale"}]]})')
  assert page.locator('#mic').get_attribute('aria-pressed')=='true'
  page.evaluate('latest.onstart(); latest.onerror({error:"not-allowed"});latest.onend()')
- assert 'denied' in page.locator('#status').inner_text()
+ assert 'Allow microphone' in page.locator('#status').inner_text()
  page.evaluate("ask('x'.repeat(500))")
  assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
  page.locator('#mic').click()
@@ -47,5 +50,10 @@ with sync_playwright() as p:
   page.wait_for_function('(n)=>document.querySelectorAll("#accounts h3").length===n',arg=count)
   assert all(' — ' not in line and len(line)>40 for line in page.locator('#accounts section > p').all_text_contents())
  assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+ page.locator('.read-aloud').last.click()
+ assert page.evaluate('spoken.length')>0
+ page.locator('#dictate').click()
+ assert page.locator('#question').evaluate('el=>document.activeElement===el')
+ assert 'keyboard' in page.locator('#status').inner_text()
  assert not errors,errors
  print('Passed browser checks for download recovery, concurrent turns, every curated citation, 11 passage/search cases, stale microphone events, permission denial, and 320px layout.')

@@ -39,3 +39,9 @@ Visit [localhost:8000](http://localhost:8000). Serving the folder over HTTP lets
 Edit the `topics` array in `app.js` to add a guided answer. Each entry contains matching phrases separated by `|`, an explanation, and one or more Bible references. Use the local app to ask the new question and check that each reference displays the intended passage.
 
 GitHub Pages publishes the repository root from `main`.
+
+## Voice on iPhone Safari
+
+Tap **Use microphone** and allow the site to use the microphone. If Safari speech recognition is unavailable, tap **Keyboard dictation**, then the microphone on the iPhone keyboard. Review the words and send. Enable Dictation under **Settings → General → Keyboard** if the keyboard microphone is missing.
+
+If an answer appears silently, tap **Read aloud** beneath that answer. This starts playback directly from your tap. Check the iPhone’s media volume and selected audio output if playback starts but you hear nothing.

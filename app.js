@@ -120,7 +120,13 @@ function state(label, talking=false) {
   $('guideState').textContent='●  '+label;
   document.querySelector('.portrait').classList.toggle('talking',talking);
 }
-function stopSpeech() { speechId++; synth?.cancel(); state('Ready to listen'); }
+let activeUtterance;
+function stopSpeech() {
+  speechId++;
+  if (synth?.speaking || synth?.pending || activeUtterance) synth?.cancel();
+  activeUtterance = null;
+  state('Ready to listen');
+}
 function speak(message) {
   stopSpeech();
   if(!voiceOn || !synth) return;
@@ -129,20 +135,22 @@ function speak(message) {
   const parts=message.replaceAll('[JESUS]','').match(/.{1,180}(?:\s+|$)|.{1,180}/g)||[message];
   function next() {
     if(id!==speechId) return;
-    if(!parts.length) {state('Ready to listen');return;}
+    if(!parts.length) {activeUtterance=null;state('Ready to listen');return;}
     const u=new SpeechSynthesisUtterance(parts.shift());
+    activeUtterance=u; // Retain the current utterance through WebKit callbacks.
     const voices=synth.getVoices().filter(v=>/^en/i.test(v.lang));
-    u.voice=voices.find(v=>/David|Daniel|George|Guy|Alex\b/i.test(v.name))||voices[0]||null;
-    u.lang='en-US';u.rate=.95;
+    const preferred=voices.find(v=>/David|Daniel|George|Guy|Alex\b/i.test(v.name))||voices[0]||null;
+    if (preferred) u.voice=preferred;
+    u.lang=preferred?.lang || 'en-US';u.rate=.95;
     u.onstart=()=>{if(id===speechId)state('Speaking',true);};
-    u.onend=next; u.onerror=()=>{if(id===speechId){state('Ready to listen');$('status').textContent='Audio unavailable. Read the reply above.';}};
-    try { synth.speak(u); } catch { u.onerror(); }
+    u.onend=next; u.onerror=()=>{if(id===speechId){activeUtterance=null;state('Ready to listen');$('status').textContent='Tap Read aloud beneath the reply to start audio.';}};
+    try { if (synth.paused) synth.resume(); synth.speak(u); } catch { u.onerror(); }
   } next();
 }
 function closeMic() {
   const session = recognition;
   recognition = null; // Invalidate callbacks before abort can emit end or error.
-  if (session) session.abort();
+  if (session) { try { session.abort(); } catch { /* The native session may already be closed. */ } }
   $('mic').lastChild.textContent = ' Use microphone';
   $('mic').setAttribute('aria-pressed','false');
 }
@@ -160,6 +168,21 @@ async function ask(input) {
   const books = await loadBible();
   const message = await answer(q,books);
   renderAnswer(reply,message,books);
+  if (canSpeak) {
+    const read=document.createElement('button');
+    read.type='button';
+    read.className='read-aloud';
+    read.textContent='Read aloud';
+    read.onclick=()=>{
+      ++turn;
+      closeMic();
+      voiceOn=true;
+      soundLabel();
+      $('status').textContent='';
+      speak(message); // Start directly inside the tap, even after an asynchronous lookup.
+    };
+    reply.append(read);
+  }
   if (current === turn) {
     $('history').scrollTop = $('history').scrollHeight;
     speak(message);
@@ -183,10 +206,17 @@ $('sound').onclick = () => {
   if (!recognition) stopSpeech();
   soundLabel();
 };
+$('dictate').onclick = () => {
+  ++turn;
+  closeMic();
+  stopSpeech();
+  $('question').focus(); // iOS opens its keyboard only during a user gesture.
+  $('status').textContent='Tap the microphone on your iPhone keyboard, dictate, then send. If it is missing, enable Dictation in Settings → General → Keyboard.';
+};
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 $('mic').onclick = () => {
   if (!Recognition) {
-    $('status').textContent='Microphone input is unavailable here. Type your question above.';
+    $('status').textContent='Browser speech recognition is unavailable. Tap Keyboard dictation or type your question.';
     $('question').focus();
     return;
   }
@@ -203,6 +233,8 @@ $('mic').onclick = () => {
     const session = new Recognition();
     recognition = session;
     session.lang='en-US';
+    session.continuous=false;
+    session.interimResults=false;
     $('mic').lastChild.textContent=' Cancel microphone';
     $('mic').setAttribute('aria-pressed','true');
     $('status').textContent='Starting microphone…';
@@ -225,9 +257,17 @@ $('mic').onclick = () => {
     };
     session.onerror = event => {
       if (recognition !== session) return;
-      $('status').textContent=['not-allowed','service-not-allowed'].includes(event.error)
-        ? 'Microphone access was denied. Allow access or type your question.'
-        : 'Microphone unavailable. Try again or type your question.';
+      closeMic();
+      state('Ready to listen');
+      const hints={
+        'not-allowed':'Allow microphone access in Safari’s settings for this website, or tap Keyboard dictation.',
+        'service-not-allowed':'Speech recognition is unavailable. Check that Siri is enabled, or tap Keyboard dictation.',
+        'audio-capture':'Safari could not capture audio. Check your microphone or tap Keyboard dictation.',
+        'no-speech':'No speech detected. Try again or tap Keyboard dictation.',
+        'network':'Speech recognition could not connect. Try Keyboard dictation.'
+      };
+      $('status').textContent=hints[event.error] || 'Microphone unavailable. Try Keyboard dictation.';
+
     };
     session.onend = () => {
       if (recognition !== session) return;
