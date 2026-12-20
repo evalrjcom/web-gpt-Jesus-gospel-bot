@@ -1,9 +1,8 @@
+importScripts('corpus.js'); // Apply the same completeness checks in the search worker.
 // The worker owns its index. Fetching here avoids cloning a full Bible on the UI thread.
 let index;
 async function buildIndex() {
-  const response = await fetch('bible.json');
-  if (!response.ok) throw Error('Bible download failed');
-  const books = await response.json();
+  const books = await fetchBooks();
   return books.flatMap(book => book.chapters.flatMap((chapter,c) =>
     chapter.map((verse,v) => ({
       text:' '+verse.replaceAll('[JESUS]','').toLowerCase().replace(/æ/g,'ae')

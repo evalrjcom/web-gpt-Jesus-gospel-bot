@@ -1,7 +1,7 @@
 const topics = [
   ["who is jesus|identity|son of god|divine|messiah|who was jesus", "John introduces Jesus as the Word who was with God and became flesh. Peter confesses him as the Christ, the Son of the living God.", "John 1:1", "John 1:14", "Matthew 16:16"],
   ["follow|disciple|obedience", "Jesus calls his followers to take up their cross daily. He gives them a visible mark of discipleship in the love they show one another.", "Luke 9:23", "John 13:35"],
-  ["today|intercede|now|still do", "Hebrews describes Jesus as living to intercede for those who come to God through him. In Matthew, Jesus promises his disciples his continuing presence.", "Hebrews 7:25", "Matthew 28:20"],
+  ["jesus do today|jesus doing today|jesus doing now|jesus do now|intercede|intercedes|still do", "Hebrews describes Jesus as living to intercede for those who come to God through him. In Matthew, Jesus promises his disciples his continuing presence.", "Hebrews 7:25", "Matthew 28:20"],
   ["know jesus|knowing jesus|know him|eternal life", "In prayer, Jesus describes eternal life as knowing the Father and Jesus Christ whom he sent.", "John 17:3"],
   ["loving jesus|love jesus|love him|commandments", "Jesus connects love for him with keeping his commandments, and asks his disciples to love each other as he has loved them.", "John 14:15", "John 15:12"],
   ["birth|born|bethlehem|christmas", "Luke places Jesus’ birth in Bethlehem and recounts the angel’s announcement to the shepherds.", "Luke 2:4", "Luke 2:7", "Luke 2:11"],
@@ -37,7 +37,7 @@ function searchBible(words) {
       searches.delete(data.id);
       if (data.error) request.reject(); else request.resolve(data.refs);
     };
-    searchWorker.onerror = () => {
+    searchWorker.onmessageerror = searchWorker.onerror = () => {
       searchWorker.terminate();
       searchWorker = null;
       for (const request of searches.values()) request.reject();
@@ -47,22 +47,13 @@ function searchBible(words) {
   return new Promise((resolve,reject) => {
     const id = ++requestId;
     searches.set(id,{resolve,reject});
-    searchWorker.postMessage({id,words});
+    try { searchWorker.postMessage({id,words}); }
+    catch (error) { searches.delete(id); reject(error); }
   });
 }
 function loadBible() {
   // Share an in-flight request, but allow the next question to retry a failed download.
-  pendingBible ??= fetch('bible.json').then(async response => {
-    if (!response.ok) throw Error('Bible download failed');
-    const books = await response.json();
-    if (!Array.isArray(books) || books.length !== 66 ||
-        !books.every(book => typeof book?.name === 'string' && Array.isArray(book.chapters) &&
-          book.chapters.length && book.chapters.every(chapter => Array.isArray(chapter) &&
-            chapter.length && chapter.every(verse => typeof verse === 'string' && verse.trim())))) {
-      throw Error('Incomplete Bible data');
-    }
-    return books;
-  }).catch(() => { pendingBible = undefined; return null; });
+  pendingBible ??= fetchBooks().catch(() => { pendingBible = undefined; return null; });
   return pendingBible;
 }
 const clean = str => str.toLowerCase().replace(/æ/g,'ae').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
@@ -81,13 +72,14 @@ async function answer(q, books) {
   // Resolve the full book name and range, including numbered books and spaced dashes.
   if (/\d+\s*:/.test(q)) {
     const names = books.map(book => book.name).concat('Psalm').sort((a,b) => b.length-a.length);
+    q = q.replace(/\s+/g,' '); // Dictation may insert extra space inside a book name.
     const pattern = new RegExp('\\b(' + names.join('|') + ')\\s+(\\d+)\\s*:\\s*(\\d+)(?:\\s*[-–—]\\s*(\\d+))?', 'ig');
     const matches = [...q.matchAll(pattern)];
     if (matches.length === 1) {
       const [whole, book, chapter, first, last] = matches[0];
       const prefix = q.slice(0, matches[0].index);
       const rest = q.slice(matches[0].index + whole.length);
-      if (!/\b\d+\s*$/.test(prefix) &&
+      if ((q.match(/\d+\s*:/g) || []).length === 1 && !/\b(?:\d+|first|second|third|fourth)\s*$/i.test(prefix) &&
           !/^(?:[a-z0-9]|\s*[-–—:]|\s*[,;]\s*\d|\s+(?:and|to|through)\s+\d)/i.test(rest)) {
         const passage = lookup(books, book+' '+chapter+':'+first+(last ? '-'+last : ''));
         if (passage) return passage;
@@ -121,8 +113,10 @@ function state(label, talking=false) {
   document.querySelector('.portrait').classList.toggle('talking',talking);
 }
 let activeUtterance;
+let playbackTimer;
 function stopSpeech() {
   speechId++;
+  clearTimeout(playbackTimer);
   if (synth?.speaking || synth?.pending || activeUtterance) synth?.cancel();
   activeUtterance = null;
   state('Ready to listen');
@@ -142,8 +136,24 @@ function speak(message) {
     const preferred=voices.find(v=>/David|Daniel|George|Guy|Alex\b/i.test(v.name))||voices[0]||null;
     if (preferred) u.voice=preferred;
     u.lang=preferred?.lang || 'en-US';u.rate=.95;
-    u.onstart=()=>{if(id===speechId)state('Speaking',true);};
-    u.onend=next; u.onerror=()=>{if(id===speechId){activeUtterance=null;state('Ready to listen');$('status').textContent='Tap Read aloud beneath the reply to start audio.';}};
+    // A silent playback denial can omit both start and error on mobile.
+    const failed = () => {
+      if (activeUtterance !== u || id !== speechId) return;
+      stopSpeech();
+      $('status').textContent='Audio did not play. Tap Read aloud to retry.';
+    };
+    playbackTimer=setTimeout(failed,8000);
+    u.onstart=()=>{
+      if (activeUtterance !== u || id !== speechId) return;
+      clearTimeout(playbackTimer);
+      state('Speaking',true);
+    };
+    u.onend=()=>{
+      if (activeUtterance !== u || id !== speechId) return;
+      clearTimeout(playbackTimer);
+      next();
+    };
+    u.onerror=failed;
     try { if (synth.paused) synth.resume(); synth.speak(u); } catch { u.onerror(); }
   } next();
 }
@@ -213,6 +223,13 @@ $('dictate').onclick = () => {
   $('question').focus(); // iOS opens its keyboard only during a user gesture.
   $('status').textContent='Tap the microphone on your iPhone keyboard, dictate, then send. If it is missing, enable Dictation in Settings → General → Keyboard.';
 };
+// Stop capture and pending replies when Safari navigates away or caches this page.
+window.addEventListener('pagehide', () => {
+  ++turn;
+  closeMic();
+  stopSpeech();
+  $('status').textContent='';
+});
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 $('mic').onclick = () => {
   if (!Recognition) {
