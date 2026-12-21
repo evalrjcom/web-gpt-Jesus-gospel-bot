@@ -6,3 +6,4 @@
 
 .voice{flex-wrap:wrap}.voice #status:not(:empty){flex-basis:100%}.read-aloud,#dictate{border:1px solid #c9cebf;background:#fffef9;border-radius:8px;padding:9px 12px;font-size:14px}
 #shared{margin:1rem 0;padding:1rem;background:#fffef9;border:1px solid #c9cebf;border-radius:12px}.passage~a,#accounts a{color:#394f37;font-size:14px;margin-right:1em}.passage~button{margin:6px 6px 6px 0;border:1px solid #c9cebf;border-radius:8px;padding:7px 10px;background:#fafbf6}
+@media(max-width:380px){header{gap:8px;padding-inline:10px}.brand{font-size:27px;gap:7px}header button{padding-inline:10px}}

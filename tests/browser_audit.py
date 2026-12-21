@@ -38,7 +38,7 @@ with sync_playwright() as p:
  page.evaluate('latest.onstart(); latest.onerror({error:"not-allowed"});latest.onend()')
  assert 'Allow microphone' in page.locator('#status').inner_text()
  page.evaluate("ask('x'.repeat(500))")
- assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+ assert page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth')
  page.locator('#mic').click()
  page.evaluate('latest.onresult({results:[[{transcript:"First John chapter one verse nine"}]]})')
  assert page.input_value('#question')=='First John chapter one verse nine'
@@ -54,7 +54,7 @@ with sync_playwright() as p:
   page.locator('#compare').click()
   page.wait_for_function('(n)=>document.querySelectorAll("#accounts h3").length===n',arg=count)
   assert all(' — ' not in line and len(line)>40 for line in page.locator('#accounts section > p').all_text_contents())
- assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+ assert page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth')
  page.evaluate('spoken.length=0')
  page.clock.install()
  page.locator('.read-aloud').last.click()
