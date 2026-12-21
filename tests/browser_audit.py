@@ -1,5 +1,6 @@
 """Run with Python, Playwright, and Chromium installed."""
 import json
+import os
 from pathlib import Path
 from shutil import which
 from playwright.sync_api import sync_playwright
@@ -9,7 +10,7 @@ from functools import partial
 s=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(Path(__file__).resolve().parents[1])))
 Thread(target=s.serve_forever,daemon=True).start()
 with sync_playwright() as p:
- b=p.chromium.launch(executable_path=which('chromium'))
+ b=p.chromium.launch(executable_path=None if os.getenv('USE_PLAYWRIGHT_BROWSER') else which('chromium'))
  page=b.new_page(viewport=dict(width=320,height=750))
  errors=[]
  page.on('pageerror',lambda e:errors.append(str(e)))
@@ -67,5 +68,13 @@ with sync_playwright() as p:
  page.evaluate("dispatchEvent(new Event('pagehide')); latest.onstart()")
  assert page.locator('#mic').get_attribute('aria-pressed')=='false'
  assert 'Ready' in page.locator('#guideState').inner_text()
+ page.evaluate("ask('Mark 1:9')")
+ reply=page.locator('article:last-child')
+ share=reply.get_by_role('link').get_attribute('href')
+ reply.get_by_text('Compare this event').click()
+ assert page.input_value('#event')=='The baptism of Jesus'
+ page.goto(share)
+ page.locator('#shared details[open] .selected').wait_for()
+ assert 'Mark 1:9' in page.locator('#shared').inner_text()
  assert not errors,errors
  print('Browser audit passed: Scripture, source recovery, search, parallel accounts, voice lifecycle, and mobile layout.')

@@ -43,16 +43,65 @@ function contextControl(ref,books) {
   };
   return details;
 }
+function passageLink(ref) {
+  const link=document.createElement('a');
+  const url=new URL(location.href);
+  url.searchParams.set('passage',ref);
+  url.hash='shared';
+  link.href=url.href;
+  link.textContent='Passage link';
+  link.setAttribute('aria-label','Open or share '+ref);
+  return link;
+}
+function eventFor(ref) {
+  const parse=value=>value.match(/^(.*?) (\d+):(\d+)(?:-(\d+))?$/);
+  const [,book,chapter,start,end=start]=parse(ref);
+  return Object.keys(events).find(name=>events[name].some(range=>{
+    const [,other,c,first,last=first]=parse(range);
+    return other.toLowerCase()===book.toLowerCase() && c===chapter &&
+      Number(start)<=Number(last) && Number(end)>=Number(first);
+  }));
+}
+function compareShortcut(name) {
+  const button=document.createElement('button');
+  button.textContent='Compare this event';
+  button.onclick=()=>{
+    $('event').value=name;
+    compareEvent();
+    $('event').focus();
+  };
+  return button;
+}
+async function openSharedPassage(){
+  const ref=new URLSearchParams(location.search).get('passage');
+  if(!ref)return;
+  const section=$('shared');
+  section.hidden=false;
+  const books=await loadBible();
+  if(!books){section.textContent='Bible download failed. Reload to retry.';return;}
+  const canonical=ref.trim().replace(/–/g,'-').replace(/\s+/g,' ');
+  const passage=lookup(books,canonical);
+  if(!passage){section.textContent='This passage link has an invalid reference.';return;}
+  renderAnswer(section,passage,books);
+  section.querySelector('details').open=true;
+  section.scrollIntoView();
+}
 function renderAnswer(reply,message,books) {
   reply.replaceChildren();
+  const comparisons=new Set();
   for(const block of message.split('\n\n')){
     const text=document.createElement('span');
     text.className='passage';
     text.textContent=block;
     reply.append(text);
     const ref=block.match(/^(.+? \d+:\d+(?:-\d+)?) — /);
-    if(ref && books)reply.append(contextControl(ref[1],books));
+    if(ref && books){
+      reply.append(contextControl(ref[1],books),passageLink(ref[1]));
+      const name=eventFor(ref[1]);
+      if(name)comparisons.add(name);
+    }
   }
+  for(const name of comparisons)reply.append(compareShortcut(name));
 }
 let comparisonTurn=0;
 async function compareEvent(){
@@ -67,9 +116,11 @@ async function compareEvent(){
     const section=document.createElement('section'), title=document.createElement('h3'), body=document.createElement('p');
     title.textContent=ref;
     body.textContent=lookup(books,ref).split(' — ').slice(1).join(' — ');
-    section.append(title,body,contextControl(ref,books)); output.append(section);
+    section.append(title,body,contextControl(ref,books),passageLink(ref)); output.append(section);
   }
 }
 for(const name of Object.keys(events)) $('event').add(new Option(name,name));
 $('compare').onclick=compareEvent;
 $('event').onchange=compareEvent;
+
+openSharedPassage();

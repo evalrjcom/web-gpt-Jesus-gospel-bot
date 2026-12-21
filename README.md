@@ -45,3 +45,21 @@ GitHub Pages publishes the repository root from `main`.
 Tap **Use microphone** and allow the site to use the microphone. If Safari speech recognition is unavailable, tap **Keyboard dictation**, then the microphone on the iPhone keyboard. Review the words and send. Enable Dictation under **Settings → General → Keyboard** if the keyboard microphone is missing.
 
 If an answer appears silently, tap **Read aloud** beneath that answer. This starts playback directly from your tap. Check the iPhone’s media volume and selected audio output if playback starts but you hear nothing.
+
+## Passage links and parallel accounts
+
+Choose **Passage link** beside any citation to open its permanent URL. Copy the address or use the browser share menu. The recipient sees the selected verses and surrounding context. **Compare this event** appears when an answer cites a verse within one of the parallel Gospel readings.
+
+## Release checks
+
+The Pages workflow runs syntax checks, verifies that the compact index matches the Bible, and exercises the app in Chromium before uploading the site. Select **GitHub Actions** as the repository’s Pages publishing source. After updating the Bible, regenerate the index with `python tools/build_index.py`.
+
+### Physical iPhone Safari check
+
+Record the device model, iOS version, app revision and pass/fail observations for each step.
+
+1. In Safari, open the live app and allow microphone access. Say “First John chapter one verse nine.” Confirm the editable transcript, send it, and check the displayed reference.
+2. With Bluetooth disconnected and media volume audible, tap **Read aloud**. Confirm the phone speaker reads the displayed passage. Tap **Voice on** to mute and verify playback stops.
+3. Deny site microphone permission and retry. Check the recovery message, then use **Keyboard dictation** and send a corrected question.
+4. Open a passage link in a fresh tab. Check the highlighted verse and surrounding context. For Mark 1:9, tap **Compare this event** and check the baptism accounts.
+5. On an older iPhone, attach Safari Web Inspector from a Mac, start the Memory timeline on a fresh load, submit a first search for “Bartimaeus”, and stop recording after the reply. Record baseline and peak memory in MiB with device, iOS version and revision. Repeat three fresh runs per revision under the same conditions.

@@ -1,26 +1,52 @@
-importScripts('corpus.js'); // Apply the same completeness checks in the search worker.
-// The worker owns its index. Fetching here avoids cloning a full Bible on the UI thread.
-let index;
-async function buildIndex() {
-  const books = await fetchBooks();
-  return books.flatMap(book => book.chapters.flatMap((chapter,c) =>
-    chapter.map((verse,v) => ({
-      text:' '+verse.replaceAll('[JESUS]','').toLowerCase().replace(/æ/g,'ae')
-        .replace(/[^a-z0-9]+/g,' ').trim()+' ',
-      ref:book.name+' '+(c+1)+':'+(v+1)
-    }))));
+importScripts('corpus.js');
+let pendingIndex;
+async function loadIndex() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(),30000);
+  try {
+    const response = await fetch('search-index.json',{signal:controller.signal});
+    if (!response.ok) throw Error('Index download failed');
+    return await response.json();
+  } finally { clearTimeout(timer); }
+}
+function verseIds(encoded) {
+  const ids = [];
+  let id = 0, delta = 0, shift = 0;
+  for (const char of atob(encoded)) {
+    const byte = char.charCodeAt(0);
+    delta += (byte & 127) << shift;
+    if (byte & 128) { shift += 7; continue; }
+    id += delta;
+    ids.push(id);
+    delta = shift = 0;
+  }
+  return ids;
+}
+function reference(id) {
+  for (const [book,lengths] of Object.entries(chapterLengths)) {
+    for (let c=0;c<lengths.length;c++) {
+      if (id<lengths[c]) return book+' '+(c+1)+':'+(id+1);
+      id-=lengths[c];
+    }
+  }
+  throw Error('Invalid verse number');
 }
 self.onmessage = async ({data:{id,words}}) => {
   try {
-    index ??= buildIndex();
-    const refs = [];
-    for (const verse of await index) {
-      if (words.every(word => verse.text.includes(' '+word+' '))) refs.push(verse.ref);
-      if (refs.length === 2) break;
+    pendingIndex ??= loadIndex();
+    const index = await pendingIndex;
+    let refs=[];
+    if (words.length && words.every(word=>Object.hasOwn(index,word))) {
+      const lists=words.map(word=>verseIds(index[word])).sort((a,b)=>a.length-b.length);
+      const others=lists.slice(1).map(list=>new Set(list));
+      for(const candidate of lists[0]){
+        if(others.every(ids=>ids.has(candidate))) refs.push(reference(candidate));
+        if(refs.length===2) break;
+      }
     }
     self.postMessage({id,refs});
   } catch {
-    index = undefined;
+    pendingIndex=undefined;
     self.postMessage({id,error:true});
   }
 };

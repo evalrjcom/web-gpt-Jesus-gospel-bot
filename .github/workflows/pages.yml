@@ -1,0 +1,43 @@
+name: Audit and publish Emmaus
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/build_index.py && git diff --exit-code -- search-index.json
+      - run: for file in *.js; do node --check "$file" || exit 1; done
+      - run: pip install playwright==1.55.0 && python -m playwright install --with-deps chromium
+      - run: python tests/browser_audit.py
+        env:
+          USE_PLAYWRIGHT_BROWSER: '1'
+      - run: mkdir public && cp index.html *.js *.json *.webp *.css public/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: public
+  deploy:
+    needs: audit
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: pages
