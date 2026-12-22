@@ -96,7 +96,13 @@ function renderAnswer(reply,message,books) {
     reply.append(text);
     const ref=block.match(/^(.+? \d+:\d+(?:-\d+)?) — /);
     if(ref && books){
-      reply.append(contextControl(ref[1],books),passageLink(ref[1]));
+      const citation=document.createElement('section');
+      citation.className='citation';
+      const heading=document.createElement('h3');
+      heading.textContent=ref[1];
+      text.textContent=block.slice(ref[0].length);
+      citation.append(heading,text,contextControl(ref[1],books),passageLink(ref[1]));
+      reply.append(citation);
       const name=eventFor(ref[1]);
       if(name)comparisons.add(name);
     }

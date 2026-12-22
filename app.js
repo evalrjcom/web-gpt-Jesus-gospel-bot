@@ -109,7 +109,7 @@ function append(name, message) {
   article.append(title,p); $('history').append(article); $('history').scrollTop=$('history').scrollHeight; return p;
 }
 function state(label, talking=false) {
-  $('guideState').textContent='●  '+label;
+  $('guideState').textContent=label;
   document.querySelector('.portrait').classList.toggle('talking',talking);
 }
 let activeUtterance;
@@ -172,6 +172,7 @@ async function ask(input) {
   stopSpeech();
   $('status').textContent = '';
   $('question').value = '';
+  document.querySelector('.starters').open=false;
   append('You',q);
   // Reserve the reply in transcript order while the Bible is loading.
   const reply = append('Elias','Looking up Scripture…');
@@ -194,7 +195,8 @@ async function ask(input) {
     reply.append(read);
   }
   if (current === turn) {
-    $('history').scrollTop = $('history').scrollHeight;
+    const history = $('history');
+    history.scrollTop += reply.parentElement.getBoundingClientRect().top - history.getBoundingClientRect().top;
     speak(message);
   }
 }
@@ -206,7 +208,7 @@ $('choices').onclick = event => {
   if (event.target.tagName === 'BUTTON') ask(event.target.textContent);
 };
 function soundLabel() {
-  $('sound').textContent = voiceOn ? '◖))  Voice on' : '◖  Voice off';
+  $('soundLabel').textContent = voiceOn ? 'Voice on' : 'Voice off';
   $('sound').setAttribute('aria-pressed',String(voiceOn));
 }
 soundLabel();
@@ -301,4 +303,10 @@ $('mic').onclick = () => {
     state('Ready to listen');
     $('status').textContent='Microphone unavailable. Type your question above.';
   }
+};
+
+$('expand').onclick=()=>{
+  const expanded=$('history').classList.toggle('expanded');
+  $('expand').setAttribute('aria-expanded',String(expanded));
+  $('expand').textContent=expanded ? 'Collapse' : 'Expand';
 };
