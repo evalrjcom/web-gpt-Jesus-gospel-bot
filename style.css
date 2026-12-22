@@ -7,3 +7,29 @@
 .voice{flex-wrap:wrap}.voice #status:not(:empty){flex-basis:100%}.read-aloud,#dictate{border:1px solid #c9cebf;background:#fffef9;border-radius:8px;padding:9px 12px;font-size:14px}
 #shared{margin:1rem 0;padding:1rem;background:#fffef9;border:1px solid #c9cebf;border-radius:12px}.passage~a,#accounts a{color:#394f37;font-size:14px;margin-right:1em}.passage~button{margin:6px 6px 6px 0;border:1px solid #c9cebf;border-radius:8px;padding:7px 10px;background:#fafbf6}
 @media(max-width:380px){header{gap:8px;padding-inline:10px}.brand{font-size:27px;gap:7px}header button{padding-inline:10px}}
+
+/* Study room layout: keep the guide in view without pushing the composer below a full portrait. */
+:root{--forest:#284a37;--border:#d6dccf;--cream:#fffef8}
+body{background:#f7f7f0;color:#26382d}
+header{display:block;height:auto;padding:0;background:var(--cream)}
+.top,main{width:min(1180px,92%);margin:auto}
+.top{display:flex;align-items:center;gap:44px;min-height:72px}
+.top nav{display:flex;gap:25px}.top nav a{padding:12px 0;text-decoration:none;color:#435748;font-size:14px}.top nav a:hover{text-decoration:underline}
+.top #sound{min-height:44px}.brand{letter-spacing:-1.4px}
+main{padding:26px 0}.skip:not(:focus){position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}.skip:focus{position:absolute;background:white;padding:10px;z-index:10}
+:focus-visible{outline:3px solid #ad702c;outline-offset:3px}
+.portrait{min-height:0;isolation:isolate;background:#213c2e;color:white}
+.face{left:47%;width:53%;z-index:-2}.face img{object-position:center 34%}
+.shade{z-index:-1;background:linear-gradient(90deg,#213c2e 30%,#213c2ef7 47%,#213c2e5c 65%,transparent 80%)}
+.hero-copy{padding:30px 4.5%;max-width:66%}.hero-copy small{color:#eddaa8;display:flex;align-items:center;gap:10px}.hero-copy small:before{content:'';height:1px;width:24px;background:currentColor}
+h1{font-size:clamp(39px,4.6vw,65px);margin:12px 0;color:#fffef3}.hero-copy em{color:#eddbb1}.hero-copy p{max-width:380px;color:#e5ebe0;font-size:15px;margin:0}.hero-copy #guideState{display:block;margin-top:14px;font-size:12px}
+.room{grid-template-columns:minmax(0,1.9fr) minmax(245px,1fr);gap:18px;margin:18px 0}
+.desk,aside,.parallel{padding:22px;border:1px solid var(--border);border-radius:16px;background:var(--cream)}
+.desk{gap:12px}.deskhead{padding-bottom:12px}.desk h2,aside h2,.parallel h2{font-size:27px;margin:0;letter-spacing:-.035em}
+#history{flex:0 0 auto;height:clamp(175px,24vh,280px);overscroll-behavior:contain}
+article{margin-right:6px}.field:focus-within{outline:2px solid #779875}.field input{font-size:16px}.send{width:44px;height:44px}.voice button,.read-aloud,#compare,.parallel select{min-height:44px}
+aside{background:#efefe3}aside small{display:block;color:#625d4c;margin:19px 0 10px}#choices{display:grid;gap:0}#choices button{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;border:0;border-top:1px solid #d2d6c6;border-radius:0;padding:15px 0;font-size:15px}#choices button:after{content:'↗';color:#526c50}
+.comparehead{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}.eventchoice{max-width:100%}.eventchoice label{font-size:12px}.parallel{margin-top:0}.parallel button{background:var(--forest)}#shared:not([hidden]){margin-top:16px}summary{padding-block:6px}
+@media(max-width:760px){.room{grid-template-columns:minmax(0,1fr)}.top,main{width:94%}.top{gap:18px;min-height:62px}.hero-copy{padding:22px 4%;max-width:68%}.face{left:44%;width:56%}.desk,aside,.parallel{padding:16px}.room{margin:12px 0;gap:12px}#history{height:185px}}
+@media(max-width:560px){main{padding-top:12px}.top nav{display:none}.hero-copy p{display:none}h1{font-size:clamp(27px,7vw,38px)}.hero-copy small{font-size:9px}.top{gap:10px}.voice{gap:6px}.voice button{padding:8px 10px;font-size:13px}.desk h2,aside h2,.parallel h2{font-size:24px}}
+aside{align-self:start}#choices button:after{content:'';width:7px;height:7px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg);margin-right:4px}
